@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "concert-reservation-game-tmp",
-    "slug": "concert-reservation-game-tmp",
+    "name": "티켓팅 시뮬레이터",
+    "slug": "ticketing-simulator",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -9,21 +9,30 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#F0F2F5"
     },
     "ios": {
       "supportsTablet": true
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#F0F2F5",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       }
     },
     "web": {
-      "favicon": "./assets/favicon.png"
-    }
+      "bundler": "metro",
+      "backgroundColor": "#F0F2F5",
+      "themeColor": "#2CB5AC",
+      "favicon": "./assets/favicon.png",
+      "name": "티켓팅 시뮬레이터",
+      "shortName": "티켓팅"
+    },
+    "plugins": [
+      "expo-font",
+      "expo-localization"
+    ]
   }
 }
