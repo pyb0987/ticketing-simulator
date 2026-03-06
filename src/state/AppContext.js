@@ -1,17 +1,7 @@
 import { createContext, useContext, useReducer } from 'react';
+import { appReducer, initialState } from './reducer';
 
 const AppContext = createContext(null);
-
-const initialState = {
-  // Define your app state here
-};
-
-function appReducer(state, action) {
-  switch (action.type) {
-    default:
-      return state;
-  }
-}
 
 export function AppProvider({ children }) {
   const [state, dispatch] = useReducer(appReducer, initialState);
