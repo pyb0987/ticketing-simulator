@@ -40,6 +40,7 @@ export default function MobileHomeScreen() {
       {/* Difficulty selector */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>{t('difficulty')}</Text>
+        <Text style={styles.diffNote}>{t('difficultyApplied')}</Text>
         <View style={styles.diffRow}>
           {difficulties.map(([key, preset]) => (
             <Pressable
@@ -62,6 +63,11 @@ export default function MobileHomeScreen() {
         style={styles.startBtn}
         textStyle={{ fontSize: 16 }}
       />
+
+      {/* Platform note */}
+      <View style={styles.platformCard}>
+        <Text style={styles.platformText}>{t('platformNote')}</Text>
+      </View>
 
       {/* Event info */}
       <View style={styles.infoCard}>
@@ -136,6 +142,11 @@ const styles = StyleSheet.create({
   },
 
   section: { gap: 8 },
+  diffNote: {
+    fontSize: 11,
+    color: THEME.textLight,
+    fontFamily: 'NotoSansKR_400Regular',
+  },
   sectionTitle: {
     fontSize: 14,
     fontWeight: '700',
@@ -175,6 +186,18 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
 
+  platformCard: {
+    backgroundColor: THEME.surfaceLight,
+    borderRadius: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
+  platformText: {
+    fontSize: 12,
+    color: THEME.textSecondary,
+    fontFamily: 'NotoSansKR_400Regular',
+    lineHeight: 18,
+  },
   infoCard: {
     backgroundColor: THEME.surface,
     borderRadius: 12,

@@ -71,6 +71,7 @@ export default function HomeScreen({ navigate }) {
         <View style={styles.heroInner}>
           <Text style={[styles.heroTitle, isMobile && styles.heroTitleMobile]}>{t('appTitle')}</Text>
           <Text style={styles.heroDesc}>{t('heroDesc')}</Text>
+          <Text style={styles.platformNote}>{t('platformNote')}</Text>
           <View style={styles.heroActions}>
             <Button
               title={t('startSimulation')}
@@ -235,7 +236,13 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.85)',
     lineHeight: 24,
     fontFamily: 'NotoSansKR_400Regular',
-    marginBottom: 28,
+    marginBottom: 8,
+  },
+  platformNote: {
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.6)',
+    fontFamily: 'NotoSansKR_400Regular',
+    marginBottom: 24,
   },
   heroActions: {
     flexDirection: 'row',

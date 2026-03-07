@@ -10,7 +10,8 @@ if (!fs.existsSync(distIndex)) {
 
 let html = fs.readFileSync(distIndex, 'utf-8');
 
-const SITE_URL = 'https://ticketing-simulator.vercel.app';
+const SITE_URL = 'https://ticketing-simulator-fawn.vercel.app';
+const GA_ID = 'G-TLSQQNCZNF';
 const TITLE = '티켓팅 시뮬레이터 | Ticketing Simulator';
 const DESCRIPTION = '콘서트 티켓팅 실전 연습 시뮬레이터 - 예매 버튼 클릭, 캡차 입력, 좌석 선택까지 실전 감각을 키우세요. Practice concert ticket booking with realistic simulation.';
 const THEME_COLOR = '#6B3FA0';
@@ -65,6 +66,15 @@ const seoMeta = `
       "priceCurrency": "KRW"
     }
   }
+  </script>
+
+  <!-- Google Analytics -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=${GA_ID}"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', '${GA_ID}');
   </script>
 `;
 
