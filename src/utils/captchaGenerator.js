@@ -14,13 +14,13 @@ export function generateCaptchaText(length = 6) {
 }
 
 /**
- * Validate captcha input (case-insensitive).
+ * Validate captcha input (case-sensitive, matching Interpark behavior).
  * @param {string} input - User input
  * @param {string} answer - Correct answer
  * @returns {boolean}
  */
 export function validateCaptcha(input, answer) {
-  return input.trim().toUpperCase() === answer.toUpperCase();
+  return input.trim() === answer;
 }
 
 /**
