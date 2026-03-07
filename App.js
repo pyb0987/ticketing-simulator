@@ -9,13 +9,17 @@ import { AppProvider, useApp } from './src/state/AppContext';
 import { THEME } from './src/state/constants';
 import { resetFlow } from './src/state/actions';
 import { t } from './src/utils/i18n';
+import { useIsMobile } from './src/utils/responsive';
 import BookingPopup from './src/components/BookingPopup';
+import SeatWaveManager from './src/components/SeatWaveManager';
+import MobileShell from './src/mobile/MobileShell';
 import HomeScreen from './src/screens/HomeScreen';
 import EventDetailScreen from './src/screens/EventDetailScreen';
 import QueueScreen from './src/screens/QueueScreen';
 import CaptchaScreen from './src/screens/CaptchaScreen';
 import AreaSelectionScreen from './src/screens/AreaSelectionScreen';
 import SeatSelectionScreen from './src/screens/SeatSelectionScreen';
+import SeatDrillScreen from './src/screens/SeatDrillScreen';
 import PaymentScreen from './src/screens/PaymentScreen';
 import CompleteScreen from './src/screens/CompleteScreen';
 
@@ -26,6 +30,14 @@ if (Platform.OS === 'web') {
   document.body.style.backgroundColor = THEME.bg;
   document.body.style.margin = '0';
   document.body.style.overflow = 'auto';
+
+  // Ensure viewport meta tag for mobile responsiveness
+  if (!document.querySelector('meta[name="viewport"]')) {
+    const viewport = document.createElement('meta');
+    viewport.name = 'viewport';
+    viewport.content = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no';
+    document.head.appendChild(viewport);
+  }
 
   if (!document.querySelector('link[rel="manifest"]')) {
     const link = document.createElement('link');
@@ -51,14 +63,15 @@ if (Platform.OS === 'web') {
 // Screens that render inside the booking popup
 const POPUP_SCREENS = new Set([
   'Queue', 'Captcha',
-  'AreaSelection', 'SeatSelection', 'Payment', 'Complete',
+  'AreaSelection', 'SeatSelection', 'SeatDrill', 'Payment', 'Complete',
 ]);
 
 function AppContent() {
   const insets = useSafeAreaInsets();
+  const isMobile = useIsMobile();
   const [route, setRoute] = useState({ screen: 'Home', params: {} });
   const [fontsLoaded] = useFonts({ NotoSansKR_400Regular, NotoSansKR_700Bold });
-  const { dispatch } = useApp();
+  const { mode, dispatch } = useApp();
 
   const navigate = useCallback((screen, params = {}) => {
     setRoute({ screen, params });
@@ -72,12 +85,25 @@ function AppContent() {
 
   if (!fontsLoaded) return null;
 
+  // Mobile: render completely separate mobile app shell
+  if (isMobile) {
+    return (
+      <View
+        style={[styles.container, { paddingTop: insets.top }]}
+        onLayout={onLayoutRootView}
+      >
+        <StatusBar style="dark" />
+        <MobileShell />
+      </View>
+    );
+  }
+
   const isPopupScreen = POPUP_SCREENS.has(route.screen);
   const isTimeExpired = route.screen === 'TimeExpired';
 
   const handleClosePopup = () => {
     dispatch(resetFlow());
-    setRoute({ screen: 'EventDetail', params: {} });
+    setRoute({ screen: mode === 'practice' ? 'Home' : 'EventDetail', params: {} });
   };
 
   const handleTimeExpiredRestart = () => {
@@ -95,6 +121,8 @@ function AppContent() {
         return <AreaSelectionScreen navigate={navigate} params={route.params} />;
       case 'SeatSelection':
         return <SeatSelectionScreen navigate={navigate} params={route.params} />;
+      case 'SeatDrill':
+        return <SeatDrillScreen navigate={navigate} params={route.params} />;
       case 'Payment':
         return <PaymentScreen navigate={navigate} params={route.params} />;
       case 'Complete':
@@ -128,6 +156,9 @@ function AppContent() {
       ) : (
         renderPage()
       )}
+
+      {/* Global seat wave manager */}
+      <SeatWaveManager />
 
       {/* Booking popup overlay */}
       {isPopupScreen && (

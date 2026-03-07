@@ -1,3 +1,5 @@
+import { t } from './i18n';
+
 /**
  * Format seconds to MM:SS string.
  * @param {number} seconds
@@ -17,10 +19,10 @@ export function formatTime(seconds) {
 export function formatDuration(ms) {
   if (ms < 1000) return `${ms}ms`;
   const seconds = Math.floor(ms / 1000);
-  if (seconds < 60) return `${seconds}초`;
+  if (seconds < 60) return t('seconds', { n: seconds });
   const mins = Math.floor(seconds / 60);
   const remainingSecs = seconds % 60;
-  return `${mins}분 ${remainingSecs}초`;
+  return t('minutes', { m: mins, s: remainingSecs });
 }
 
 /**
@@ -29,14 +31,14 @@ export function formatDuration(ms) {
  * @returns {string}
  */
 export function formatNumber(num) {
-  return num.toLocaleString('ko-KR');
+  return num.toLocaleString();
 }
 
 /**
- * Format price in Korean won.
+ * Format price with locale-appropriate currency.
  * @param {number} price
  * @returns {string}
  */
 export function formatPrice(price) {
-  return `${formatNumber(price)}원`;
+  return t('priceFormat', { price: formatNumber(price) });
 }

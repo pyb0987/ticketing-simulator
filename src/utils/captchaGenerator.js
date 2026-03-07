@@ -1,4 +1,4 @@
-const CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+const CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 /**
  * Generate a random captcha string.
@@ -20,7 +20,7 @@ export function generateCaptchaText(length = 6) {
  * @returns {boolean}
  */
 export function validateCaptcha(input, answer) {
-  return input.trim().toLowerCase() === answer.toLowerCase();
+  return input.trim().toUpperCase() === answer.toUpperCase();
 }
 
 /**

@@ -1,10 +1,12 @@
 {
   "name": "티켓팅 시뮬레이터",
   "short_name": "티켓팅",
+  "description": "콘서트 티켓팅 실전 연습 시뮬레이터",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#F0F2F5",
-  "theme_color": "#2CB5AC",
+  "background_color": "#F5F5F8",
+  "theme_color": "#6B3FA0",
+  "lang": "ko",
   "icons": [
     { "src": "/favicon.png", "sizes": "192x192", "type": "image/png" }
   ]

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Animated } from 'react-native';
+import { View, Text, Pressable, StyleSheet, ScrollView, Animated, useWindowDimensions } from 'react-native';
 import { useApp } from '../state/AppContext';
 import { startFlow, startStep, selectDate, selectTime } from '../state/actions';
 import { THEME, LAYOUT, DIFFICULTY, SEAT_GRADES } from '../state/constants';
@@ -8,10 +8,12 @@ import { formatPrice } from '../utils/timeUtils';
 import { t } from '../utils/i18n';
 import Button from '../components/Button';
 import CalendarGrid from '../components/CalendarGrid';
-import RadioOption from '../components/RadioOption';
+
 
 export default function EventDetailScreen({ navigate }) {
-  const { difficulty, booking, timing, dispatch } = useApp();
+  const { width } = useWindowDimensions();
+  const isMobile = width < 768;
+  const { difficulty, booking, timing, mode, dispatch } = useApp();
   const preset = DIFFICULTY[difficulty];
   const [countdown, setCountdown] = useState(preset.openCountdown);
   const [isOpen, setIsOpen] = useState(false);
@@ -58,6 +60,10 @@ export default function EventDetailScreen({ navigate }) {
         payload: { stepName: 'EventDetail', ms: now - timing.stepStartedAt },
       });
     }
+    if (mode === 'practice') {
+      navigate('Complete');
+      return;
+    }
     dispatch(startStep('Queue'));
     navigate('Queue');
   };
@@ -80,22 +86,22 @@ export default function EventDetailScreen({ navigate }) {
       <View style={styles.topNav}>
         <Text style={styles.logo}>TICKET SIM</Text>
         <View style={styles.navLinks}>
-          <Text style={styles.navLink} onPress={() => navigate('Home')}>홈</Text>
+          <Text style={styles.navLink} onPress={() => navigate('Home')}>{t('home')}</Text>
         </View>
       </View>
 
       {/* Breadcrumb */}
       <View style={styles.breadcrumb}>
         <View style={styles.breadcrumbInner}>
-          <Text style={styles.breadcrumbText}>홈 {'>'} 콘서트 {'>'} {event.title}</Text>
+          <Text style={styles.breadcrumbText}>{t('breadcrumb', { title: event.title })}</Text>
         </View>
       </View>
 
       {/* Main content: 3-column (poster | info | booking) */}
-      <View style={styles.mainContent}>
-        <View style={styles.mainInner}>
+      <View style={[styles.mainContent, isMobile && styles.mainContentMobile]}>
+        <View style={[styles.mainInner, isMobile && styles.mainInnerMobile]}>
           {/* Left: Poster */}
-          <View style={[styles.poster, { backgroundColor: event.posterColor }]}>
+          <View style={[styles.poster, isMobile && styles.posterMobile, { backgroundColor: event.posterColor }]}>
             <Text style={styles.posterTitle}>{event.title}</Text>
             <Text style={styles.posterArtist}>{event.artist}</Text>
             <View style={styles.posterBadge}>
@@ -108,10 +114,10 @@ export default function EventDetailScreen({ navigate }) {
             <Text style={styles.eventTitle}>{event.title}</Text>
 
             <View style={styles.infoTable}>
-              <InfoRow label={t('venue')} value={event.venue} />
+              <InfoRow label={t('venue')} value={t(event.venueKey)} />
               <InfoRow label={t('period')} value={event.dateRange} />
-              <InfoRow label={t('runTime')} value={event.runTime} />
-              <InfoRow label={t('ageLimit')} value={event.ageLimit} />
+              <InfoRow label={t('runTime')} value={t(event.runTimeKey)} />
+              <InfoRow label={t('ageLimit')} value={t(event.ageLimitKey)} />
             </View>
 
             {/* Price table */}
@@ -120,7 +126,7 @@ export default function EventDetailScreen({ navigate }) {
               {Object.entries(SEAT_GRADES).map(([key, grade]) => (
                 <View key={key} style={styles.priceRow}>
                   <View style={[styles.gradeDot, { backgroundColor: grade.color }]} />
-                  <Text style={styles.gradeName}>{grade.label}</Text>
+                  <Text style={styles.gradeName}>{t(grade.labelKey)}</Text>
                   <Text style={styles.gradePrice}>{formatPrice(grade.price)}</Text>
                 </View>
               ))}
@@ -129,25 +135,20 @@ export default function EventDetailScreen({ navigate }) {
 
           {/* Right: Booking panel */}
           <View style={styles.bookingPanel}>
-            <Text style={styles.bookingPanelTitle}>예매하기</Text>
+            <Text style={styles.bookingPanelTitle}>{t('bookNow')}</Text>
             <View style={styles.bookingDivider} />
 
             {!isOpen ? (
               <View style={styles.countdownSection}>
                 <Text style={styles.countdownLabel}>{t('ticketOpenCountdown')}</Text>
-                <Text style={styles.countdownTimer}>
-                  {String(Math.floor(countdown / 60)).padStart(2, '0')}:
-                  {String(countdown % 60).padStart(2, '0')}
-                </Text>
                 <Button
-                  title={t('ticketOpen')}
+                  title={`${t('ticketOpen')} ${String(Math.floor(countdown / 60)).padStart(2, '0')}:${String(countdown % 60).padStart(2, '0')}`}
                   disabled
                   style={styles.bookBtn}
-                  textStyle={{ fontSize: 15 }}
+                  textStyle={{ fontSize: 15, fontVariant: ['tabular-nums'] }}
                 />
               </View>
             ) : (
-              /* After open: dropdown calendar + time + button */
               <View style={styles.openSection}>
                 <Animated.View style={[
                   styles.dropdownArea,
@@ -165,18 +166,31 @@ export default function EventDetailScreen({ navigate }) {
                     />
                   </View>
 
-                  {/* Time selection */}
-                  <Text style={[styles.dtLabel, { marginTop: 12 }]}>{t('selectTime')}</Text>
-                  <View style={styles.timeRow}>
-                    {SHOW_TIMES.map((st) => (
-                      <RadioOption
-                        key={st.id}
-                        label={st.label}
-                        selected={selectedTime?.id === st.id}
-                        onSelect={() => dispatch(selectTime(st))}
-                      />
-                    ))}
-                  </View>
+                  {/* Time selection (only after date selected) */}
+                  {selectedDate && (
+                    <>
+                      <Text style={[styles.dtLabel, { marginTop: 12 }]}>{t('selectTime')}</Text>
+                      <View style={styles.timeRow}>
+                        {SHOW_TIMES.map((st) => (
+                          <Pressable
+                            key={st.id}
+                            onPress={() => dispatch(selectTime(st))}
+                            style={[
+                              styles.timeChip,
+                              selectedTime?.id === st.id && styles.timeChipSelected,
+                            ]}
+                          >
+                            <Text style={[
+                              styles.timeChipText,
+                              selectedTime?.id === st.id && styles.timeChipTextSelected,
+                            ]}>
+                              {t(st.labelKey)}
+                            </Text>
+                          </Pressable>
+                        ))}
+                      </View>
+                    </>
+                  )}
                 </Animated.View>
 
                 <Button
@@ -252,6 +266,10 @@ const styles = StyleSheet.create({
     paddingVertical: 32,
     paddingHorizontal: 32,
   },
+  mainContentMobile: {
+    paddingVertical: 16,
+    paddingHorizontal: 12,
+  },
   mainInner: {
     maxWidth: LAYOUT.maxContentWidth,
     alignSelf: 'center',
@@ -259,6 +277,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 24,
     alignItems: 'flex-start',
+  },
+  mainInnerMobile: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 16,
   },
   poster: {
     width: 300,
@@ -268,6 +291,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     position: 'relative',
     flexShrink: 0,
+  },
+  posterMobile: {
+    width: '100%',
+    height: 240,
   },
   posterTitle: {
     fontSize: 24,
@@ -403,13 +430,6 @@ const styles = StyleSheet.create({
     color: THEME.textSecondary,
     fontFamily: 'NotoSansKR_400Regular',
   },
-  countdownTimer: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: THEME.danger,
-    fontFamily: 'NotoSansKR_700Bold',
-    fontVariant: ['tabular-nums'],
-  },
   openSection: {
     gap: 12,
   },
@@ -431,7 +451,32 @@ const styles = StyleSheet.create({
     borderColor: THEME.borderLight,
   },
   timeRow: {
-    gap: 4,
+    flexDirection: 'row',
+    gap: 6,
+  },
+  timeChip: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: LAYOUT.borderRadiusSm,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    backgroundColor: THEME.surface,
+    alignItems: 'center',
+    cursor: 'pointer',
+  },
+  timeChipSelected: {
+    borderColor: THEME.primary,
+    backgroundColor: THEME.surfaceLight,
+  },
+  timeChipText: {
+    fontSize: 12,
+    color: THEME.text,
+    fontFamily: 'NotoSansKR_400Regular',
+  },
+  timeChipTextSelected: {
+    color: THEME.primary,
+    fontWeight: '700',
+    fontFamily: 'NotoSansKR_700Bold',
   },
   bookBtn: {
     width: '100%',

@@ -1,19 +1,22 @@
-import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, useWindowDimensions } from 'react-native';
 import { useApp } from '../state/AppContext';
-import { setDifficulty, setMode, resetFlow, startFlow, startStep, initStep, selectArea, setSeatMap } from '../state/actions';
+import { setDifficulty, setLocale, resetFlow, startFlow, startStep, initStep, initAllSeatMaps } from '../state/actions';
 import { THEME, LAYOUT, DIFFICULTY, PRACTICE_STEPS, ALL_AREAS } from '../state/constants';
-import { AVAILABLE_DATES, SHOW_TIMES } from '../utils/mockData';
-import { generateSeatMap } from '../utils/seatMapGenerator';
+import { AVAILABLE_LOCALES } from '../utils/i18n';
+import { generateAllSeatMaps } from '../utils/seatMapGenerator';
 import { t } from '../utils/i18n';
 import Button from '../components/Button';
 import StepCard from '../components/StepCard';
 
 export default function HomeScreen({ navigate }) {
-  const { difficulty, dispatch } = useApp();
+  const { difficulty, locale, dispatch } = useApp();
+  const { width } = useWindowDimensions();
+  const isMobile = width < 768;
 
   const handleStartFull = () => {
     dispatch(resetFlow());
-    dispatch(setMode('full'));
+    dispatch({ type: 'CLEAR_PRACTICE_STATS' });
+    dispatch({ type: 'SET_MODE', payload: 'full' });
     dispatch(startFlow());
     dispatch(startStep('EventDetail'));
     navigate('EventDetail');
@@ -21,27 +24,22 @@ export default function HomeScreen({ navigate }) {
 
   const handlePractice = (route) => {
     dispatch(resetFlow());
+    dispatch({ type: 'CLEAR_PRACTICE_STATS' });
     const presetState = {};
-    if (route === 'AreaSelection' || route === 'SeatSelection') {
-      presetState.booking = {
-        selectedDate: AVAILABLE_DATES[0],
-        selectedTime: SHOW_TIMES[0],
-        selectedArea: route === 'SeatSelection' ? ALL_AREAS[0] : null,
-        selectedSeats: [],
-        seatCount: 0,
-        deliveryMethod: null,
-        paymentMethod: null,
-      };
-      if (route === 'SeatSelection') {
-        const preset = DIFFICULTY[difficulty];
-        const map = generateSeatMap(ALL_AREAS[0], preset.seatRatio);
-        presetState.seatMap = map.seats;
-        presetState.seatMapMeta = { rows: map.rows, cols: map.cols };
-      }
-    }
     dispatch(initStep(route, presetState));
     dispatch(startStep(route));
     navigate(route);
+  };
+
+  const handleSeatSimulation = (diff) => {
+    dispatch(resetFlow());
+    dispatch({ type: 'CLEAR_PRACTICE_STATS' });
+    dispatch(setDifficulty(diff));
+    const maps = generateAllSeatMaps(ALL_AREAS);
+    const presetState = { allSeatMaps: maps };
+    dispatch(initStep('SeatSimulation', presetState));
+    dispatch(startStep('AreaSelection'));
+    navigate('AreaSelection');
   };
 
   const difficulties = Object.entries(DIFFICULTY);
@@ -49,36 +47,48 @@ export default function HomeScreen({ navigate }) {
   return (
     <ScrollView style={styles.page} contentContainerStyle={styles.pageContent}>
       {/* Top nav bar */}
-      <View style={styles.topNav}>
+      <View style={[styles.topNav, isMobile && styles.topNavMobile]}>
         <Text style={styles.logo}>TICKET SIM</Text>
-        <Text style={styles.navSubtitle}>인터파크 티켓팅 연습 시뮬레이터</Text>
+        {!isMobile && <Text style={styles.navSubtitle}>{t('navSubtitle')}</Text>}
+        <View style={styles.navSpacer} />
+        <View style={styles.langRow}>
+          {AVAILABLE_LOCALES.map((loc) => (
+            <Pressable
+              key={loc.code}
+              style={[styles.langBtn, locale === loc.code && styles.langBtnActive]}
+              onPress={() => dispatch(setLocale(loc.code))}
+            >
+              <Text style={[styles.langText, locale === loc.code && styles.langTextActive]}>
+                {loc.label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
       </View>
 
       {/* Hero section */}
-      <View style={styles.hero}>
+      <View style={[styles.hero, isMobile && styles.heroMobile]}>
         <View style={styles.heroInner}>
-          <Text style={styles.heroTitle}>{t('appTitle')}</Text>
-          <Text style={styles.heroDesc}>
-            콘서트 티켓팅을 앞두고 실전처럼 연습하세요.{'\n'}
-            인터파크 예매 플로우를 그대로 체험할 수 있습니다.
-          </Text>
+          <Text style={[styles.heroTitle, isMobile && styles.heroTitleMobile]}>{t('appTitle')}</Text>
+          <Text style={styles.heroDesc}>{t('heroDesc')}</Text>
           <View style={styles.heroActions}>
             <Button
               title={t('startSimulation')}
               onPress={handleStartFull}
               style={styles.heroButton}
-              textStyle={{ fontSize: 15 }}
+              textStyle={{ fontSize: 15, color: THEME.primary }}
             />
           </View>
         </View>
       </View>
 
       {/* Settings + Practice */}
-      <View style={styles.contentArea}>
-        {/* Difficulty */}
+      <View style={[styles.contentArea, isMobile && styles.contentAreaMobile]}>
+        {/* Difficulty (for full simulation) */}
         <View style={styles.settingsCard}>
           <Text style={styles.cardTitle}>{t('difficulty')}</Text>
-          <View style={styles.difficultyRow}>
+          <Text style={styles.cardDesc}>{t('difficultyApplied')}</Text>
+          <View style={[styles.difficultyRow, isMobile && styles.difficultyRowMobile]}>
             {difficulties.map(([key, preset]) => (
               <Pressable
                 key={key}
@@ -86,10 +96,10 @@ export default function HomeScreen({ navigate }) {
                 onPress={() => dispatch(setDifficulty(key))}
               >
                 <Text style={[styles.difficultyText, difficulty === key && styles.difficultyTextActive]}>
-                  {preset.label}
+                  {t(preset.labelKey)}
                 </Text>
                 <Text style={styles.difficultyDesc}>
-                  {key === 'easy' ? '잔여석 60%' : key === 'normal' ? '잔여석 30%' : '잔여석 10%'}
+                  {key === 'easy' ? t('diffEasy') : key === 'normal' ? t('diffNormal') : t('diffHard')}
                 </Text>
               </Pressable>
             ))}
@@ -99,8 +109,9 @@ export default function HomeScreen({ navigate }) {
         {/* Practice cards */}
         <View style={styles.practiceSection}>
           <Text style={styles.cardTitle}>{t('practiceMode')}</Text>
-          <Text style={styles.practiceDesc}>각 단계를 반복 연습할 수 있습니다</Text>
-          <View style={styles.practiceGrid}>
+          <Text style={styles.practiceDesc}>{t('practiceDesc')}</Text>
+
+          <View style={[styles.practiceGrid, isMobile && styles.practiceGridMobile]}>
             {PRACTICE_STEPS.map((step) => (
               <StepCard
                 key={step.route}
@@ -109,13 +120,40 @@ export default function HomeScreen({ navigate }) {
                 onPress={() => handlePractice(step.route)}
               />
             ))}
+
+            {/* Seat Simulation card with inline difficulty */}
+            <View style={[styles.simCard, isMobile && styles.simCardMobile]}>
+              <View style={styles.simCardHeader}>
+                <View style={styles.simIconCircle}>
+                  <Text style={styles.simIcon}>#O</Text>
+                </View>
+                <View style={styles.simTextArea}>
+                  <Text style={styles.simLabel}>{t('practiceSeatSimulation')}</Text>
+                  <Text style={styles.simDesc}>{t('simDesc')}</Text>
+                </View>
+              </View>
+              <View style={styles.simDiffRow}>
+                {difficulties.map(([key, preset]) => (
+                  <Pressable
+                    key={key}
+                    style={({ hovered }) => [
+                      styles.simDiffBtn,
+                      hovered && styles.simDiffBtnHovered,
+                    ]}
+                    onPress={() => handleSeatSimulation(key)}
+                  >
+                    <Text style={styles.simDiffText}>{t('diffStart', { label: t(preset.labelKey) })}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
           </View>
         </View>
       </View>
 
       {/* Footer */}
       <View style={styles.footer}>
-        <Text style={styles.footerText}>Ticketing Simulator - 연습용 시뮬레이터 (실제 예매와 무관합니다)</Text>
+        <Text style={styles.footerText}>{t('footerNotice')}</Text>
       </View>
     </ScrollView>
   );
@@ -132,6 +170,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
     gap: 16,
   },
+  topNavMobile: {
+    paddingHorizontal: 12,
+    gap: 8,
+  },
   logo: {
     fontSize: 16,
     fontWeight: '700',
@@ -143,10 +185,35 @@ const styles = StyleSheet.create({
     color: '#AAAAAA',
     fontFamily: 'NotoSansKR_400Regular',
   },
+  navSpacer: { flex: 1 },
+  langRow: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  langBtn: {
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: 4,
+  },
+  langBtnActive: {
+    backgroundColor: 'rgba(255,255,255,0.15)',
+  },
+  langText: {
+    fontSize: 12,
+    color: '#888888',
+  },
+  langTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+  },
   hero: {
     backgroundColor: THEME.primary,
     paddingVertical: 48,
     paddingHorizontal: 32,
+  },
+  heroMobile: {
+    paddingVertical: 28,
+    paddingHorizontal: 16,
   },
   heroInner: {
     maxWidth: LAYOUT.maxContentWidth,
@@ -159,6 +226,9 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontFamily: 'NotoSansKR_700Bold',
     marginBottom: 12,
+  },
+  heroTitleMobile: {
+    fontSize: 24,
   },
   heroDesc: {
     fontSize: 15,
@@ -181,6 +251,10 @@ const styles = StyleSheet.create({
     padding: 32,
     gap: 32,
   },
+  contentAreaMobile: {
+    padding: 12,
+    gap: 16,
+  },
   settingsCard: {
     backgroundColor: THEME.surface,
     borderRadius: LAYOUT.borderRadius,
@@ -193,11 +267,21 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: THEME.text,
     fontFamily: 'NotoSansKR_700Bold',
+    marginBottom: 4,
+  },
+  cardDesc: {
+    fontSize: 12,
+    color: THEME.textSecondary,
+    fontFamily: 'NotoSansKR_400Regular',
     marginBottom: 16,
   },
   difficultyRow: {
     flexDirection: 'row',
     gap: 12,
+  },
+  difficultyRowMobile: {
+    flexDirection: 'column',
+    gap: 8,
   },
   difficultyBtn: {
     flex: 1,
@@ -246,6 +330,77 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 12,
+  },
+  practiceGridMobile: {
+    flexDirection: 'column',
+  },
+  // Seat Simulation card
+  simCard: {
+    backgroundColor: '#FAFAFA',
+    borderRadius: LAYOUT.borderRadiusSm,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: THEME.borderLight,
+    width: '48%',
+  },
+  simCardMobile: {
+    width: '100%',
+  },
+  simCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    marginBottom: 12,
+  },
+  simIconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: THEME.surfaceLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  simIcon: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: THEME.primary,
+  },
+  simTextArea: {
+    flex: 1,
+  },
+  simLabel: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: THEME.text,
+    fontFamily: 'NotoSansKR_700Bold',
+  },
+  simDesc: {
+    fontSize: 11,
+    color: THEME.textSecondary,
+    marginTop: 2,
+    fontFamily: 'NotoSansKR_400Regular',
+  },
+  simDiffRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  simDiffBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: LAYOUT.borderRadiusSm,
+    borderWidth: 1,
+    borderColor: THEME.primary,
+    alignItems: 'center',
+    cursor: 'pointer',
+  },
+  simDiffBtnHovered: {
+    backgroundColor: THEME.surfaceLight,
+  },
+  simDiffText: {
+    fontSize: 11,
+    color: THEME.primary,
+    fontWeight: '600',
+    fontFamily: 'NotoSansKR_700Bold',
   },
   footer: {
     paddingVertical: 24,

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
+import { useIsMobile } from '../utils/responsive';
 import { useApp } from '../state/AppContext';
 import { setDeliveryMethod, setPaymentMethod, startTimer, startStep } from '../state/actions';
 import { THEME, LAYOUT, DIFFICULTY, SEAT_GRADES, TIMER_TYPES } from '../state/constants';
@@ -11,6 +12,7 @@ import CountdownTimer from '../components/CountdownTimer';
 import RadioOption from '../components/RadioOption';
 
 export default function PaymentScreen({ navigate }) {
+  const isMobile = useIsMobile();
   const { difficulty, booking, timer, timing, dispatch } = useApp();
   const preset = DIFFICULTY[difficulty];
   const area = booking.selectedArea;
@@ -37,6 +39,13 @@ export default function PaymentScreen({ navigate }) {
     }
   }, [timer.remaining]);
 
+  const handleBack = () => {
+    dispatch({ type: 'STOP_TIMER' });
+    dispatch(startStep('SeatSelection'));
+    dispatch(startTimer(TIMER_TYPES.SEAT_SELECTION, preset.seatTimeLimit));
+    navigate('SeatSelection');
+  };
+
   const canPay = booking.deliveryMethod && booking.paymentMethod;
 
   const handlePay = () => {
@@ -56,13 +65,18 @@ export default function PaymentScreen({ navigate }) {
     <View style={styles.container}>
       {/* Top bar with timer */}
       <View style={styles.topBar}>
-        <Text style={styles.topTitle}>{t('payment')}</Text>
+        <View style={styles.topLeft}>
+          <Pressable onPress={handleBack} style={styles.backBtn}>
+            <Text style={styles.backBtnText}>{t('backToSeat')}</Text>
+          </Pressable>
+          <Text style={styles.topTitle}>{t('payment')}</Text>
+        </View>
         <CountdownTimer remaining={timer.remaining} label={t('paymentTimeLimit')} style={styles.timer} />
       </View>
 
-      <View style={styles.body}>
+      <View style={[styles.body, isMobile && styles.bodyMobile]}>
         {/* Left: Order + delivery + payment */}
-        <ScrollView style={styles.mainPane} contentContainerStyle={styles.mainContent}>
+        <ScrollView style={[styles.mainPane, isMobile && styles.mainPaneMobile]} contentContainerStyle={styles.mainContent}>
           {/* Order summary */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>{t('orderSummary')}</Text>
@@ -70,25 +84,25 @@ export default function PaymentScreen({ navigate }) {
               {area && (
                 <>
                   <View style={styles.orderRow}>
-                    <Text style={styles.orderLabel}>구역</Text>
-                    <Text style={styles.orderValue}>{area.name}</Text>
+                    <Text style={styles.orderLabel}>{t('orderArea')}</Text>
+                    <Text style={styles.orderValue}>{t(area.nameKey)}</Text>
                   </View>
                   <View style={styles.orderRow}>
-                    <Text style={styles.orderLabel}>등급</Text>
+                    <Text style={styles.orderLabel}>{t('orderGrade')}</Text>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                       <View style={[styles.gradeDot, { backgroundColor: gradeInfo?.color }]} />
-                      <Text style={styles.orderValue}>{gradeInfo?.label}</Text>
+                      <Text style={styles.orderValue}>{gradeInfo ? t(gradeInfo.labelKey) : ''}</Text>
                     </View>
                   </View>
                   <View style={styles.orderRow}>
-                    <Text style={styles.orderLabel}>좌석</Text>
+                    <Text style={styles.orderLabel}>{t('orderSeat')}</Text>
                     <Text style={styles.orderValue}>
-                      {booking.selectedSeats.map((s) => `${s.row}열 ${s.col}번`).join(', ')}
+                      {booking.selectedSeats.map((s) => t('seatLabel', { row: s.row, col: s.col })).join(', ')}
                     </Text>
                   </View>
                   <View style={styles.orderRow}>
-                    <Text style={styles.orderLabel}>매수</Text>
-                    <Text style={styles.orderValue}>{booking.seatCount}매</Text>
+                    <Text style={styles.orderLabel}>{t('orderCount')}</Text>
+                    <Text style={styles.orderValue}>{t('countUnit', { n: booking.seatCount })}</Text>
                   </View>
                 </>
               )}
@@ -102,7 +116,7 @@ export default function PaymentScreen({ navigate }) {
               {DELIVERY_METHODS.map((dm) => (
                 <RadioOption
                   key={dm.id}
-                  label={dm.label}
+                  label={t(dm.labelKey)}
                   selected={booking.deliveryMethod === dm.id}
                   onSelect={() => dispatch(setDeliveryMethod(dm.id))}
                 />
@@ -117,8 +131,8 @@ export default function PaymentScreen({ navigate }) {
               {PAYMENT_METHODS.map((pm) => (
                 <RadioOption
                   key={pm.id}
-                  label={pm.label}
-                  description={pm.desc}
+                  label={t(pm.labelKey)}
+                  description={pm.descKey ? t(pm.descKey) : ''}
                   selected={booking.paymentMethod === pm.id}
                   onSelect={() => dispatch(setPaymentMethod(pm.id))}
                 />
@@ -128,12 +142,12 @@ export default function PaymentScreen({ navigate }) {
         </ScrollView>
 
         {/* Right: Total + pay button */}
-        <View style={styles.sidebar}>
-          <Text style={styles.sidebarTitle}>결제 정보</Text>
+        <View style={[styles.sidebar, isMobile && styles.sidebarMobile]}>
+          <Text style={styles.sidebarTitle}>{t('paymentInfo')}</Text>
 
           <View style={styles.priceBreakdown}>
             <View style={styles.priceRow}>
-              <Text style={styles.priceLabel}>티켓 금액</Text>
+              <Text style={styles.priceLabel}>{t('ticketAmount')}</Text>
               <Text style={styles.priceValue}>{formatPrice(pricePerSeat)} x {booking.seatCount}</Text>
             </View>
             <View style={styles.priceDivider} />
@@ -172,6 +186,24 @@ const styles = StyleSheet.create({
     borderBottomColor: THEME.borderLight,
     backgroundColor: THEME.surface,
   },
+  topLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  backBtn: {
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: LAYOUT.borderRadiusSm,
+    cursor: 'pointer',
+  },
+  backBtnText: {
+    fontSize: 11,
+    color: THEME.textSecondary,
+    fontFamily: 'NotoSansKR_400Regular',
+  },
   topTitle: {
     fontSize: 14,
     fontWeight: '700',
@@ -186,8 +218,14 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
   },
+  bodyMobile: {
+    flexDirection: 'column',
+  },
   mainPane: {
     flex: 1,
+  },
+  mainPaneMobile: {
+    flex: undefined,
   },
   mainContent: {
     padding: 20,
@@ -238,6 +276,12 @@ const styles = StyleSheet.create({
     borderLeftWidth: 1,
     borderLeftColor: THEME.borderLight,
     padding: 20,
+  },
+  sidebarMobile: {
+    width: '100%',
+    borderLeftWidth: 0,
+    borderTopWidth: 1,
+    borderTopColor: THEME.borderLight,
   },
   sidebarTitle: {
     fontSize: 14,

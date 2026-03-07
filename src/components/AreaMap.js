@@ -1,10 +1,16 @@
-import { View, Text, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { useScreenWidth } from '../utils/responsive';
 import { THEME, SEAT_GRADES, LAYOUT } from '../state/constants';
 import { t } from '../utils/i18n';
 
 export default function AreaMap({ areas, onSelectArea }) {
-  // In popup context, use available width minus sidebar
-  const mapWidth = Math.min(520, LAYOUT.popupWidth - LAYOUT.sidebarWidth - 64);
+  const screenWidth = useScreenWidth();
+  const isMobile = screenWidth < 768;
+  // On mobile, use nearly full screen width; on desktop, use popup width minus sidebar
+  const maxAvailable = isMobile
+    ? screenWidth - 32
+    : LAYOUT.popupWidth - LAYOUT.sidebarWidth - 64;
+  const mapWidth = Math.min(520, maxAvailable);
   const mapHeight = mapWidth * 0.85;
 
   return (
@@ -37,13 +43,12 @@ export default function AreaMap({ areas, onSelectArea }) {
                 backgroundColor: isSoldOut ? THEME.disabledBg : gradeInfo.color + '20',
                 borderColor: isSoldOut ? THEME.disabled : gradeInfo.color,
               },
-              hovered && !isSoldOut && styles.areaHovered,
+              hovered && styles.areaHovered,
             ]}
-            onPress={() => !isSoldOut && onSelectArea(area)}
-            disabled={isSoldOut}
+            onPress={() => onSelectArea(area)}
           >
             <Text style={[styles.areaName, isSoldOut && styles.soldOutText]} numberOfLines={1}>
-              {area.name.replace(/[12]층 /, '')}
+              {t(area.nameKey).replace(/^[12][F층] /, '')}
             </Text>
             <Text style={[
               styles.areaRemaining,

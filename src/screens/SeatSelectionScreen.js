@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { useIsMobile } from '../utils/responsive';
 import { useApp } from '../state/AppContext';
-import { selectSeat, deselectSeat, setSeatMap, startStep, incrementAreaVisits, selectArea } from '../state/actions';
+import { selectSeat, deselectSeat, startStep, incrementAreaVisits, selectArea } from '../state/actions';
 import { THEME, LAYOUT, DIFFICULTY, MAX_SEATS, SEAT_GRADES, TIMER_TYPES, ALL_AREAS } from '../state/constants';
-import { generateSeatMap } from '../utils/seatMapGenerator';
 import { t } from '../utils/i18n';
 import Button from '../components/Button';
 import CountdownTimer from '../components/CountdownTimer';
@@ -12,19 +12,70 @@ import SeatLegend from '../components/SeatLegend';
 import BotCheckSlider from '../components/BotCheckSlider';
 
 export default function SeatSelectionScreen({ navigate }) {
-  const { difficulty, booking, seatMap, seatMapMeta, timer, timing, botCheck, dispatch } = useApp();
+  const isMobile = useIsMobile();
+  const { difficulty, booking, allSeatMaps, timer, timing, botCheck, mode, dispatch } = useApp();
   const preset = DIFFICULTY[difficulty];
   const area = booking.selectedArea;
   const gradeInfo = area ? SEAT_GRADES[area.grade] : null;
   const [conflictModal, setConflictModal] = useState(null);
 
-  // Generate seat map
+  // Derive current area's seat map from global state
+  const areaMap = allSeatMaps[area?.id] || { seats: {}, rows: 0, cols: 0 };
+  const seatMap = areaMap.seats;
+  const seatMapMeta = { rows: areaMap.rows, cols: areaMap.cols };
+
+  // Shadow state: tracks which seats have been grabbed by others,
+  // but NOT shown on screen. Only revealed on "좌석선택완료" click.
+  const shadowSoldRef = useRef(new Set());
+  const disappearRef = useRef(null);
+  const seatMapRef = useRef(seatMap);
+
   useEffect(() => {
-    if (area && Object.keys(seatMap).length === 0) {
-      const map = generateSeatMap(area, preset.seatRatio);
-      dispatch(setSeatMap(map));
-    }
-  }, [area]);
+    seatMapRef.current = seatMap;
+  }, [seatMap]);
+
+  // Reset shadow when area changes
+  useEffect(() => {
+    shadowSoldRef.current = new Set();
+  }, [area?.id]);
+
+  // Shadow DISAPPEAR for CURRENT area only — other areas handled by SeatWaveManager
+  useEffect(() => {
+    if (Object.keys(seatMap).length === 0 || !area) return;
+
+    const scheduleDisappear = () => {
+      const jitter = 0.8 + Math.random() * 0.4; // +-20%
+      const interval = Math.round(preset.seatDisappearInterval * jitter);
+
+      disappearRef.current = setTimeout(() => {
+        const currentMap = seatMapRef.current;
+        const shadow = shadowSoldRef.current;
+
+        // Available or selected seats that haven't been shadow-sold yet
+        const targetKeys = Object.entries(currentMap)
+          .filter(([key, status]) =>
+            (status === 'available' || status === 'selected') && !shadow.has(key)
+          )
+          .map(([key]) => key);
+
+        if (targetKeys.length > 0) {
+          const shuffled = [...targetKeys].sort(() => Math.random() - 0.5);
+          const percentJitter = 0.8 + Math.random() * 0.4; // +-20%
+          const effectivePercent = preset.seatDisappearPercent * percentJitter;
+          const disappearCount = Math.floor(targetKeys.length * effectivePercent / 100);
+          const actual = Math.min(Math.max(1, disappearCount), shuffled.length);
+          for (let i = 0; i < actual; i++) {
+            shadow.add(shuffled[i]);
+          }
+        }
+
+        scheduleDisappear();
+      }, interval);
+    };
+
+    scheduleDisappear();
+    return () => clearTimeout(disappearRef.current);
+  }, [area?.id, difficulty]);
 
   // Timer tick
   useEffect(() => {
@@ -43,20 +94,39 @@ export default function SeatSelectionScreen({ navigate }) {
   }, [timer.remaining]);
 
   const handleToggleSeat = (seat) => {
+    if (!area) return;
     const isSelected = booking.selectedSeats.some((s) => s.key === seat.key);
     if (isSelected) {
       dispatch(deselectSeat(seat));
-      dispatch({ type: 'UPDATE_SEAT_STATUS', payload: { seatId: seat.key, status: 'available' } });
+      dispatch({ type: 'UPDATE_SEAT_STATUS', payload: { areaId: area.id, seatId: seat.key, status: 'available' } });
     } else {
       if (booking.seatCount >= MAX_SEATS) return;
       dispatch(selectSeat(seat));
-      dispatch({ type: 'UPDATE_SEAT_STATUS', payload: { seatId: seat.key, status: 'selected' } });
+      dispatch({ type: 'UPDATE_SEAT_STATUS', payload: { areaId: area.id, seatId: seat.key, status: 'selected' } });
     }
   };
 
-  const handleOtherArea = () => {
+  const flushShadowAndClearSeats = () => {
+    if (!area) return;
+    const updates = [];
+    // Mark selected seats back to available
+    booking.selectedSeats.forEach((s) => {
+      updates.push({ areaId: area.id, seatId: s.key, status: 'available' });
+    });
+    // Reveal shadow seats as sold
+    shadowSoldRef.current.forEach((key) => {
+      updates.push({ areaId: area.id, seatId: key, status: 'sold' });
+    });
+    if (updates.length > 0) {
+      dispatch({ type: 'BATCH_UPDATE_SEATS', payload: updates });
+    }
+    shadowSoldRef.current = new Set();
     dispatch({ type: 'CLEAR_SEATS' });
-    dispatch(setSeatMap({ seats: {}, rows: 0, cols: 0 }));
+  };
+
+  const handleOtherArea = () => {
+    clearTimeout(disappearRef.current);
+    flushShadowAndClearSeats();
     dispatch(incrementAreaVisits());
     dispatch(startStep('AreaSelection'));
     navigate('AreaSelection');
@@ -64,8 +134,8 @@ export default function SeatSelectionScreen({ navigate }) {
 
   const handleQuickNav = (targetArea) => {
     if (targetArea.id === area?.id) return;
-    dispatch({ type: 'CLEAR_SEATS' });
-    dispatch(setSeatMap({ seats: {}, rows: 0, cols: 0 }));
+    clearTimeout(disappearRef.current);
+    flushShadowAndClearSeats();
     dispatch(selectArea(targetArea));
     dispatch(incrementAreaVisits());
   };
@@ -73,24 +143,38 @@ export default function SeatSelectionScreen({ navigate }) {
   const handleComplete = () => {
     if (booking.seatCount === 0) return;
 
-    // Seat conflict check — simulate "someone already took your seat"
-    const conflictHappens = Math.random() < preset.seatConflictRate;
+    // Check shadow state — were any selected seats grabbed by others?
+    const shadow = shadowSoldRef.current;
+    const soldSeats = booking.selectedSeats.filter((s) => shadow.has(s.key));
 
-    if (conflictHappens) {
-      const conflictedSeats = booking.selectedSeats.map((s) => s.label);
+    if (soldSeats.length > 0) {
+      // Reveal: mark grabbed seats as sold on screen
+      const conflictedLabels = soldSeats.map((s) => s.label);
+      const updates = [];
       booking.selectedSeats.forEach((s) => {
-        dispatch({ type: 'UPDATE_SEAT_STATUS', payload: { seatId: s.key, status: 'sold' } });
+        if (shadow.has(s.key)) {
+          updates.push({ areaId: area.id, seatId: s.key, status: 'sold' });
+        }
       });
+      // Also reveal other shadow-sold seats
+      shadow.forEach((key) => {
+        updates.push({ areaId: area.id, seatId: key, status: 'sold' });
+      });
+      if (updates.length > 0) {
+        dispatch({ type: 'BATCH_UPDATE_SEATS', payload: updates });
+      }
       dispatch({ type: 'CLEAR_SEATS' });
+      shadowSoldRef.current = new Set();
 
       setConflictModal({
-        seats: conflictedSeats,
-        message: `선택하신 좌석(${conflictedSeats.join(', ')})은 이미 다른 고객이 선점하였습니다.`,
+        seats: conflictedLabels,
+        message: t('seatConflictMessage', { seats: conflictedLabels.join(', ') }),
       });
       return;
     }
 
-    // Success — proceed to payment
+    // Success — proceed
+    clearTimeout(disappearRef.current);
     const now = Date.now();
     if (timing.stepStartedAt) {
       dispatch({
@@ -99,6 +183,10 @@ export default function SeatSelectionScreen({ navigate }) {
       });
     }
     dispatch({ type: 'STOP_TIMER' });
+    if (mode === 'practice') {
+      navigate('Complete');
+      return;
+    }
     dispatch(startStep('Payment'));
     navigate('Payment');
   };
@@ -114,25 +202,28 @@ export default function SeatSelectionScreen({ navigate }) {
   if (!area) return null;
 
   const availableCount = Object.values(seatMap).filter((s) => s === 'available').length;
+  const selectedCount = Object.values(seatMap).filter((s) => s === 'selected').length;
 
   return (
     <View style={styles.container}>
       {/* Top bar */}
-      <View style={styles.topBar}>
-        <View style={styles.topLeft}>
+      <View style={[styles.topBar, isMobile && styles.topBarMobile]}>
+        <View style={[styles.topLeft, isMobile && styles.topLeftMobile]}>
           <View style={[styles.gradeBadge, { backgroundColor: gradeInfo?.color || THEME.primary }]}>
-            <Text style={styles.gradeBadgeText}>{gradeInfo?.label || area.grade}</Text>
+            <Text style={styles.gradeBadgeText}>{gradeInfo ? t(gradeInfo.labelKey) : area.grade}</Text>
           </View>
-          <Text style={styles.areaName}>{area.name}</Text>
-          <Text style={styles.availableText}>잔여 {availableCount}석</Text>
-          <Pressable onPress={handleOtherArea} style={styles.otherAreaBtn}>
-            <Text style={styles.otherAreaText}>{t('otherArea')}</Text>
-          </Pressable>
+          <Text style={styles.areaName} numberOfLines={1}>{t(area.nameKey)}</Text>
+          <Text style={styles.availableText}>{t('remainingSeats', { n: availableCount + selectedCount })}</Text>
+          {!isMobile && (
+            <Pressable onPress={handleOtherArea} style={styles.otherAreaBtn}>
+              <Text style={styles.otherAreaText}>{t('otherArea')}</Text>
+            </Pressable>
+          )}
         </View>
         <CountdownTimer remaining={timer.remaining} style={styles.timer} />
       </View>
 
-      <View style={styles.body}>
+      <View style={[styles.body, isMobile && styles.bodyMobile]}>
         {/* Seat map (main) */}
         <View style={styles.mapArea}>
           <SeatMapGrid
@@ -144,66 +235,92 @@ export default function SeatSelectionScreen({ navigate }) {
           />
         </View>
 
-        {/* Right sidebar */}
-        <View style={styles.sidebar}>
-          <SeatLegend />
-          <View style={styles.sidebarDivider} />
-
-          <Text style={styles.sidebarTitle}>{t('selectedSeats')}</Text>
-          {booking.selectedSeats.length > 0 ? (
-            <View style={styles.selectedList}>
-              {booking.selectedSeats.map((s) => (
-                <View key={s.key} style={styles.selectedRow}>
-                  <Text style={styles.selectedSeatLabel}>{s.row}열 {s.col}번</Text>
-                  <Pressable onPress={() => handleToggleSeat(s)}>
-                    <Text style={styles.removeBtn}>x</Text>
-                  </Pressable>
-                </View>
-              ))}
+        {/* Right sidebar (desktop) / Bottom bar (mobile) */}
+        {isMobile ? (
+          <View style={styles.mobileBottomBar}>
+            <View style={styles.mobileBottomInfo}>
+              <Text style={styles.seatCount}>
+                {t('seatCountLabel', { n: booking.seatCount, max: MAX_SEATS })}
+              </Text>
+              {booking.selectedSeats.length > 0 && (
+                <Text style={styles.mobileSelectedText} numberOfLines={1}>
+                  {booking.selectedSeats.map((s) => t('seatLabelShort', { row: s.row, col: s.col })).join(', ')}
+                </Text>
+              )}
             </View>
-          ) : (
-            <Text style={styles.noSeatText}>좌석을 선택해주세요</Text>
-          )}
+            <View style={styles.mobileBottomActions}>
+              <Pressable onPress={handleOtherArea} style={styles.mobileOtherBtn}>
+                <Text style={styles.otherAreaText}>{t('otherArea')}</Text>
+              </Pressable>
+              <Button
+                title={t('selectSeatComplete')}
+                onPress={handleComplete}
+                disabled={booking.seatCount === 0}
+                style={styles.mobileCompleteBtn}
+              />
+            </View>
+          </View>
+        ) : (
+          <View style={styles.sidebar}>
+            <SeatLegend />
+            <View style={styles.sidebarDivider} />
 
-          <Text style={styles.seatCount}>
-            {t('seatCountLabel', { n: booking.seatCount, max: MAX_SEATS })}
-          </Text>
+            <Text style={styles.sidebarTitle}>{t('selectedSeats')}</Text>
+            {booking.selectedSeats.length > 0 ? (
+              <View style={styles.selectedList}>
+                {booking.selectedSeats.map((s) => (
+                  <View key={s.key} style={styles.selectedRow}>
+                    <Text style={styles.selectedSeatLabel}>{t('seatLabelShort', { row: s.row, col: s.col })}</Text>
+                    <Pressable onPress={() => handleToggleSeat(s)}>
+                      <Text style={styles.removeBtn}>x</Text>
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <Text style={styles.noSeatText}>{t('selectSeatHint')}</Text>
+            )}
 
-          <View style={styles.sidebarDivider} />
+            <Text style={styles.seatCount}>
+              {t('seatCountLabel', { n: booking.seatCount, max: MAX_SEATS })}
+            </Text>
 
-          <Button
-            title={t('selectSeatComplete')}
-            onPress={handleComplete}
-            disabled={booking.seatCount === 0}
-            style={styles.completeBtn}
-          />
+            <View style={styles.sidebarDivider} />
 
-          <View style={styles.sidebarDivider} />
+            <Button
+              title={t('selectSeatComplete')}
+              onPress={handleComplete}
+              disabled={booking.seatCount === 0}
+              style={styles.completeBtn}
+            />
 
-          {/* Area quick-nav */}
-          <Text style={styles.sidebarTitle}>구역 바로가기</Text>
-          <ScrollView style={styles.quickNavScroll} showsVerticalScrollIndicator={false}>
-            {ALL_AREAS.map((a) => {
-              const isCurrent = a.id === area.id;
-              const areaGrade = SEAT_GRADES[a.grade];
-              return (
-                <Pressable
-                  key={a.id}
-                  style={[styles.quickNavItem, isCurrent && styles.quickNavCurrent]}
-                  onPress={() => handleQuickNav(a)}
-                >
-                  <View style={[styles.quickNavDot, { backgroundColor: areaGrade.color }]} />
-                  <Text style={[
-                    styles.quickNavText,
-                    isCurrent && styles.quickNavCurrentText,
-                  ]} numberOfLines={1}>
-                    {a.name.replace(/[12]층 /, '')}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        </View>
+            <View style={styles.sidebarDivider} />
+
+            {/* Area quick-nav */}
+            <Text style={styles.sidebarTitle}>{t('areaShortcut')}</Text>
+            <ScrollView style={styles.quickNavScroll} showsVerticalScrollIndicator={false}>
+              {ALL_AREAS.map((a) => {
+                const isCurrent = a.id === area.id;
+                const areaGrade = SEAT_GRADES[a.grade];
+                return (
+                  <Pressable
+                    key={a.id}
+                    style={[styles.quickNavItem, isCurrent && styles.quickNavCurrent]}
+                    onPress={() => handleQuickNav(a)}
+                  >
+                    <View style={[styles.quickNavDot, { backgroundColor: areaGrade.color }]} />
+                    <Text style={[
+                      styles.quickNavText,
+                      isCurrent && styles.quickNavCurrentText,
+                    ]} numberOfLines={1}>
+                      {t(a.nameKey).replace(/^[12][F층] /, '')}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        )}
       </View>
 
       {/* Conflict modal overlay */}
@@ -213,15 +330,15 @@ export default function SeatSelectionScreen({ navigate }) {
             <View style={styles.conflictIcon}>
               <Text style={styles.conflictIconText}>!</Text>
             </View>
-            <Text style={styles.conflictTitle}>좌석 선점 실패</Text>
+            <Text style={styles.conflictTitle}>{t('seatConflictTitle')}</Text>
             <Text style={styles.conflictMessage}>{conflictModal.message}</Text>
-            <Text style={styles.conflictHint}>다른 좌석을 선택하거나 다른 구역을 확인해주세요.</Text>
+            <Text style={styles.conflictHint}>{t('seatConflictHint')}</Text>
             <View style={styles.conflictButtons}>
               <Pressable
                 style={styles.conflictBtnPrimary}
                 onPress={() => setConflictModal(null)}
               >
-                <Text style={styles.conflictBtnPrimaryText}>다른 좌석 선택</Text>
+                <Text style={styles.conflictBtnPrimaryText}>{t('selectOtherSeat')}</Text>
               </Pressable>
               <Pressable
                 style={styles.conflictBtnSecondary}
@@ -230,7 +347,7 @@ export default function SeatSelectionScreen({ navigate }) {
                   handleOtherArea();
                 }}
               >
-                <Text style={styles.conflictBtnSecondaryText}>다른 구역 보기</Text>
+                <Text style={styles.conflictBtnSecondaryText}>{t('viewOtherArea')}</Text>
               </Pressable>
             </View>
           </View>
@@ -252,10 +369,17 @@ const styles = StyleSheet.create({
     borderBottomColor: THEME.borderLight,
     backgroundColor: THEME.surface,
   },
+  topBarMobile: {
+    paddingHorizontal: 8,
+  },
   topLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    flex: 1,
+  },
+  topLeftMobile: {
+    gap: 6,
   },
   gradeBadge: {
     paddingVertical: 3,
@@ -300,9 +424,47 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
   },
+  bodyMobile: {
+    flexDirection: 'column',
+  },
   mapArea: {
     flex: 1,
     overflow: 'hidden',
+  },
+  // Mobile bottom bar
+  mobileBottomBar: {
+    backgroundColor: THEME.surface,
+    borderTopWidth: 1,
+    borderTopColor: THEME.borderLight,
+    padding: 12,
+    gap: 8,
+  },
+  mobileBottomInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  mobileSelectedText: {
+    fontSize: 12,
+    color: THEME.text,
+    flex: 1,
+    fontFamily: 'NotoSansKR_400Regular',
+  },
+  mobileBottomActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  mobileOtherBtn: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: LAYOUT.borderRadiusSm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mobileCompleteBtn: {
+    flex: 1,
   },
   sidebar: {
     width: LAYOUT.sidebarWidth,

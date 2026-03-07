@@ -1,6 +1,7 @@
 import { ACTIONS } from './actions';
 
 export const initialState = {
+  locale: 'ko',
   mode: 'full',
   practiceStep: null,
   difficulty: 'normal',
@@ -15,8 +16,7 @@ export const initialState = {
     paymentMethod: null,
   },
 
-  seatMap: {},
-  seatMapMeta: { rows: 0, cols: 0 },
+  allSeatMaps: {},  // { [areaId]: { seats: {}, rows, cols } }
   queue: { position: 0 },
 
   timer: { remaining: 0, isRunning: false, type: null },
@@ -27,9 +27,12 @@ export const initialState = {
     stepTimes: {},
   },
 
+  practiceStats: {},  // { [stepName]: [{ ms, timestamp }] }
+
   botCheck: {
     visible: false,
     areaVisitCount: 0,
+    nextTrigger: 15 + Math.floor(Math.random() * 6),
   },
 };
 
@@ -37,6 +40,9 @@ const INITIAL_BOOKING = initialState.booking;
 
 export function appReducer(state, action) {
   switch (action.type) {
+    case ACTIONS.SET_LOCALE:
+      return { ...state, locale: action.payload };
+
     case ACTIONS.SET_MODE:
       return { ...state, mode: action.payload };
 
@@ -63,12 +69,11 @@ export function appReducer(state, action) {
       return {
         ...state,
         booking: { ...INITIAL_BOOKING },
-        seatMap: {},
-        seatMapMeta: { rows: 0, cols: 0 },
+        allSeatMaps: {},
         queue: { position: 0 },
         timer: { remaining: 0, isRunning: false, type: null },
         timing: { flowStartedAt: null, stepStartedAt: null, stepTimes: {} },
-        botCheck: { visible: false, areaVisitCount: 0 },
+        botCheck: { visible: false, areaVisitCount: 0, nextTrigger: 15 + Math.floor(Math.random() * 6) },
       };
 
     // Booking actions
@@ -102,19 +107,36 @@ export function appReducer(state, action) {
     case ACTIONS.SET_PAYMENT_METHOD:
       return { ...state, booking: { ...state.booking, paymentMethod: action.payload } };
 
-    // Seat map
-    case ACTIONS.SET_SEAT_MAP:
-      return {
-        ...state,
-        seatMap: action.payload.seats,
-        seatMapMeta: { rows: action.payload.rows, cols: action.payload.cols },
-      };
+    // Seat map (global)
+    case ACTIONS.INIT_ALL_SEAT_MAPS:
+      return { ...state, allSeatMaps: action.payload };
 
-    case ACTIONS.UPDATE_SEAT_STATUS:
+    case ACTIONS.UPDATE_SEAT_STATUS: {
+      const { areaId, seatId, status } = action.payload;
+      const areaMap = state.allSeatMaps[areaId];
+      if (!areaMap) return state;
       return {
         ...state,
-        seatMap: { ...state.seatMap, [action.payload.seatId]: action.payload.status },
+        allSeatMaps: {
+          ...state.allSeatMaps,
+          [areaId]: { ...areaMap, seats: { ...areaMap.seats, [seatId]: status } },
+        },
       };
+    }
+
+    case ACTIONS.BATCH_UPDATE_SEATS: {
+      const updates = action.payload;
+      if (!updates || updates.length === 0) return state;
+      const newMaps = { ...state.allSeatMaps };
+      for (const { areaId, seatId, status } of updates) {
+        if (!newMaps[areaId]) continue;
+        if (newMaps[areaId] === state.allSeatMaps[areaId]) {
+          newMaps[areaId] = { ...newMaps[areaId], seats: { ...newMaps[areaId].seats } };
+        }
+        newMaps[areaId].seats[seatId] = status;
+      }
+      return { ...state, allSeatMaps: newMaps };
+    }
 
     // Queue
     case ACTIONS.SET_QUEUE_POSITION:
@@ -152,14 +174,36 @@ export function appReducer(state, action) {
         },
       };
 
+    // Practice stats
+    case ACTIONS.RECORD_PRACTICE_ATTEMPT: {
+      const { step, ms } = action.payload;
+      const prev = state.practiceStats[step] || [];
+      return {
+        ...state,
+        practiceStats: {
+          ...state.practiceStats,
+          [step]: [...prev, { ms, timestamp: Date.now() }],
+        },
+      };
+    }
+
+    case ACTIONS.CLEAR_PRACTICE_STATS:
+      return { ...state, practiceStats: {} };
+
     // Bot check
     case ACTIONS.SET_BOT_CHECK_VISIBLE:
       return { ...state, botCheck: { ...state.botCheck, visible: action.payload } };
 
     case ACTIONS.INCREMENT_AREA_VISITS: {
       const newCount = state.botCheck.areaVisitCount + 1;
-      const shouldShow = newCount > 0 && newCount % 4 === 0;
-      return { ...state, botCheck: { ...state.botCheck, areaVisitCount: newCount, visible: shouldShow } };
+      const threshold = state.botCheck.nextTrigger;
+      const shouldShow = newCount >= threshold;
+      if (shouldShow) {
+        // Reset counter & pick next random trigger (15-20)
+        const nextTrigger = 15 + Math.floor(Math.random() * 6);
+        return { ...state, botCheck: { areaVisitCount: 0, visible: true, nextTrigger } };
+      }
+      return { ...state, botCheck: { ...state.botCheck, areaVisitCount: newCount } };
     }
 
     default:

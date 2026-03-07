@@ -70,7 +70,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   card: {
-    width: 340,
+    width: '90%',
+    maxWidth: 340,
     backgroundColor: THEME.surface,
     borderRadius: LAYOUT.borderRadius,
     padding: 32,
@@ -82,12 +83,14 @@ const styles = StyleSheet.create({
     color: THEME.text,
     marginBottom: 8,
     fontFamily: 'NotoSansKR_700Bold',
+    userSelect: 'none',
   },
   instruction: {
     fontSize: 14,
     color: THEME.textSecondary,
     marginBottom: 24,
     fontFamily: 'NotoSansKR_400Regular',
+    userSelect: 'none',
   },
   track: {
     width: TRACK_WIDTH,
@@ -96,6 +99,7 @@ const styles = StyleSheet.create({
     borderRadius: THUMB_SIZE / 2,
     justifyContent: 'center',
     overflow: 'hidden',
+    userSelect: 'none',
   },
   fillTrack: {
     position: 'absolute',
@@ -122,5 +126,6 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 20,
     fontWeight: '700',
+    userSelect: 'none',
   },
 });

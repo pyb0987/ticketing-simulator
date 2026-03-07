@@ -3,17 +3,15 @@ import { SEAT_STATUS } from '../state/constants';
 const ROW_LABELS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
 /**
- * Generate a seat map for a given area based on difficulty.
+ * Generate a seat map for a given area.
+ * All seats start as 'sold' — available seats come only from release waves.
  * @param {object} area - Area config { rows, cols }
- * @param {number} availableRatio - Ratio of available seats (0-1)
  * @returns {object} { seats, rows, cols }
- *   seats: { 'A-1': 'available'|'sold', ... }
  */
-export function generateSeatMap(area, availableRatio) {
+export function generateSeatMap(area) {
   const { rows, cols } = area;
   const seats = {};
 
-  // Create all seats first
   const allKeys = [];
   for (let r = 0; r < rows; r++) {
     for (let c = 1; c <= cols; c++) {
@@ -23,29 +21,15 @@ export function generateSeatMap(area, availableRatio) {
     }
   }
 
-  // Add some empty seats (aisle gaps) - roughly 5% random gaps
+  // ~5% aisle gaps
   const emptySet = new Set();
   const emptyCount = Math.floor(allKeys.length * 0.05);
   while (emptySet.size < emptyCount) {
     emptySet.add(allKeys[Math.floor(Math.random() * allKeys.length)]);
   }
 
-  // Determine which seats are available vs sold
-  const validKeys = allKeys.filter((k) => !emptySet.has(k));
-  const availableCount = Math.floor(validKeys.length * availableRatio);
-
-  // Shuffle and pick available seats
-  const shuffled = [...validKeys].sort(() => Math.random() - 0.5);
-  const availableSet = new Set(shuffled.slice(0, availableCount));
-
   for (const key of allKeys) {
-    if (emptySet.has(key)) {
-      seats[key] = SEAT_STATUS.empty;
-    } else if (availableSet.has(key)) {
-      seats[key] = 'available';
-    } else {
-      seats[key] = 'sold';
-    }
+    seats[key] = emptySet.has(key) ? SEAT_STATUS.empty : 'sold';
   }
 
   return { seats, rows, cols };
@@ -59,19 +43,33 @@ export function countAvailableSeats(seats) {
 }
 
 /**
- * Generate remaining seat counts for each area based on difficulty.
+ * Generate seat maps for ALL areas at once.
+ * All seats start as 'sold'. 1-3 random areas get 3-8 initial available seats.
  */
-export function generateAreaRemaining(areas, availableRatio, soldOutRatio) {
-  const shuffled = [...areas].sort(() => Math.random() - 0.5);
-  const soldOutCount = Math.floor(areas.length * soldOutRatio);
+export function generateAllSeatMaps(areas) {
+  const allMaps = {};
+  for (const area of areas) {
+    allMaps[area.id] = generateSeatMap(area);
+  }
 
-  return areas.map((area) => {
-    const isSoldOut = shuffled.indexOf(area) < soldOutCount;
-    if (isSoldOut) {
-      return { ...area, remaining: 0, soldOut: true };
+  // Give 1-3 random areas some initial available seats
+  const initialCount = 1 + Math.floor(Math.random() * 3);
+  const shuffledIds = areas.map((a) => a.id).sort(() => Math.random() - 0.5);
+  const initialAreaIds = shuffledIds.slice(0, initialCount);
+
+  for (const areaId of initialAreaIds) {
+    const map = allMaps[areaId];
+    const soldKeys = Object.entries(map.seats)
+      .filter(([_, s]) => s === 'sold')
+      .map(([key]) => key);
+    const releaseCount = Math.min(1 + Math.floor(Math.random() * 3), soldKeys.length); // 1-3 seats
+    const shuffled = [...soldKeys].sort(() => Math.random() - 0.5);
+    const newSeats = { ...map.seats };
+    for (let i = 0; i < releaseCount; i++) {
+      newSeats[shuffled[i]] = 'available';
     }
-    const totalSeats = area.rows * area.cols;
-    const remaining = Math.max(1, Math.floor(totalSeats * availableRatio));
-    return { ...area, remaining, soldOut: false };
-  });
+    allMaps[areaId] = { ...map, seats: newSeats };
+  }
+
+  return allMaps;
 }

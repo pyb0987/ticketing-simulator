@@ -16,13 +16,13 @@ export default class ErrorBoundary extends Component {
     if (this.state.hasError) {
       return (
         <View style={styles.container}>
-          <Text style={styles.title}>문제가 발생했습니다</Text>
+          <Text style={styles.title}>Something went wrong</Text>
           <Text style={styles.message}>{this.state.error?.message}</Text>
           <Pressable
             style={styles.button}
             onPress={() => this.setState({ hasError: false, error: null })}
           >
-            <Text style={styles.buttonText}>다시 시도</Text>
+            <Text style={styles.buttonText}>Retry</Text>
           </Pressable>
         </View>
       );

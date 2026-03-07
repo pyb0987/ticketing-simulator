@@ -1,10 +1,14 @@
 import { createContext, useContext, useReducer } from 'react';
 import { appReducer, initialState } from './reducer';
+import { setCurrentLocale } from '../utils/i18n';
 
 const AppContext = createContext(null);
 
 export function AppProvider({ children }) {
   const [state, dispatch] = useReducer(appReducer, initialState);
+
+  // Sync locale synchronously before children render
+  setCurrentLocale(state.locale);
 
   const value = {
     ...state,

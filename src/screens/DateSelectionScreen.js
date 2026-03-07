@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
 import { useApp } from '../state/AppContext';
 import { selectDate, selectTime, startStep } from '../state/actions';
 import { THEME, LAYOUT } from '../state/constants';
@@ -9,6 +9,8 @@ import CalendarGrid from '../components/CalendarGrid';
 import RadioOption from '../components/RadioOption';
 
 export default function DateSelectionScreen({ navigate }) {
+  const { width } = useWindowDimensions();
+  const isMobile = width < 768;
   const { booking, timing, dispatch } = useApp();
   const { selectedDate, selectedTime } = booking;
   const canProceed = selectedDate && selectedTime;
@@ -28,7 +30,7 @@ export default function DateSelectionScreen({ navigate }) {
 
   return (
     <View style={styles.container}>
-      <View style={styles.body}>
+      <ScrollView contentContainerStyle={[styles.body, isMobile && styles.bodyMobile]}>
         {/* Left: Calendar */}
         <View style={styles.calendarPane}>
           <Text style={styles.paneTitle}>{t('selectDate')}</Text>
@@ -44,13 +46,13 @@ export default function DateSelectionScreen({ navigate }) {
         </View>
 
         {/* Right: Time + selected info */}
-        <View style={styles.rightPane}>
+        <View style={[styles.rightPane, isMobile && styles.rightPaneMobile]}>
           <Text style={styles.paneTitle}>{t('selectTime')}</Text>
           <View style={styles.timeList}>
             {SHOW_TIMES.map((st) => (
               <RadioOption
                 key={st.id}
-                label={st.label}
+                label={t(st.labelKey)}
                 selected={selectedTime?.id === st.id}
                 onSelect={() => dispatch(selectTime(st))}
               />
@@ -60,18 +62,18 @@ export default function DateSelectionScreen({ navigate }) {
           {/* Selection summary */}
           {selectedDate && (
             <View style={styles.summary}>
-              <Text style={styles.summaryLabel}>선택한 날짜</Text>
+              <Text style={styles.summaryLabel}>{t('selectedDateLabel')}</Text>
               <Text style={styles.summaryValue}>{selectedDate}</Text>
               {selectedTime && (
                 <>
-                  <Text style={[styles.summaryLabel, { marginTop: 8 }]}>선택한 회차</Text>
-                  <Text style={styles.summaryValue}>{selectedTime.label}</Text>
+                  <Text style={[styles.summaryLabel, { marginTop: 8 }]}>{t('selectedTimeLabel')}</Text>
+                  <Text style={styles.summaryValue}>{t(selectedTime.labelKey)}</Text>
                 </>
               )}
             </View>
           )}
         </View>
-      </View>
+      </ScrollView>
 
       {/* Bottom bar */}
       <View style={styles.bottom}>
@@ -97,11 +99,19 @@ const styles = StyleSheet.create({
     padding: 20,
     gap: 20,
   },
+  bodyMobile: {
+    flexDirection: 'column',
+    padding: 12,
+    gap: 12,
+  },
   calendarPane: {
     flex: 1,
   },
   rightPane: {
     width: 260,
+  },
+  rightPaneMobile: {
+    width: '100%',
   },
   paneTitle: {
     fontSize: 14,

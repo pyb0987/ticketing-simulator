@@ -1,9 +1,9 @@
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { THEME } from '../state/constants';
-
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+import { t } from '../utils/i18n';
 
 export default function CalendarGrid({ year, month, availableDates, selectedDate, onSelectDate }) {
+  const weekdays = t('weekdays').split(',');
   const firstDay = new Date(year, month - 1, 1).getDay();
   const daysInMonth = new Date(year, month, 0).getDate();
 
@@ -22,9 +22,9 @@ export default function CalendarGrid({ year, month, availableDates, selectedDate
 
   return (
     <View style={styles.container}>
-      <Text style={styles.monthTitle}>{year}년 {month}월</Text>
+      <Text style={styles.monthTitle}>{t('yearMonth', { year, month })}</Text>
       <View style={styles.weekdayRow}>
-        {WEEKDAYS.map((wd, i) => (
+        {weekdays.map((wd, i) => (
           <Text key={wd} style={[styles.weekday, i === 0 && styles.sunday, i === 6 && styles.saturday]}>
             {wd}
           </Text>

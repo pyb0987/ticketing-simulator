@@ -1,25 +1,25 @@
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { THEME, LAYOUT, FLOW_STEPS } from '../state/constants';
 import { t } from '../utils/i18n';
+import { useIsMobile } from '../utils/responsive';
 
-const POPUP_STEP_LABELS = {
-  Queue: '대기중...',
-  Captcha: '안심예매',
-  AreaSelection: '01 구역선택',
-  SeatSelection: '02 좌석선택',
-  Payment: '03 결제',
-  Complete: '예매완료',
+const POPUP_STEP_LABEL_KEYS = {
+  AreaSelection: 'popupArea',
+  SeatSelection: 'popupSeat',
+  Payment: 'popupPayment',
 };
 
 const STEP_NUMBERS = ['AreaSelection', 'SeatSelection', 'Payment'];
 
 export default function BookingPopup({ currentStep, onClose, children }) {
+  const isMobile = useIsMobile();
+
   return (
     <View style={styles.overlay}>
-      <View style={styles.popup}>
+      <View style={[styles.popup, isMobile && styles.popupMobile]}>
         {/* Title bar */}
         <View style={styles.titleBar}>
-          <Text style={styles.titleText}>인터파크 티켓 예매</Text>
+          <Text style={styles.titleText}>{t('popupTitle')}</Text>
           <Pressable onPress={onClose} style={styles.closeBtn} hitSlop={8}>
             <Text style={styles.closeBtnText}>X</Text>
           </Pressable>
@@ -46,7 +46,7 @@ export default function BookingPopup({ currentStep, onClose, children }) {
                     isActive && styles.stepLabelActive,
                     isDone && styles.stepLabelDone,
                   ]}>
-                    {POPUP_STEP_LABELS[step]?.replace(/^\d+\s/, '')}
+                    {t(POPUP_STEP_LABEL_KEYS[step])}
                   </Text>
                 </View>
               );
@@ -86,6 +86,11 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 24,
     elevation: 20,
+  },
+  popupMobile: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 0,
   },
   titleBar: {
     height: 36,

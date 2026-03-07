@@ -60,12 +60,12 @@ export default function QueueScreen({ navigate }) {
           </>
         ) : (
           <>
-            <Text style={styles.queueTitle}>예매 대기중</Text>
-            <Text style={styles.queueDesc}>현재 접속자가 많아 대기중입니다. 잠시만 기다려주세요.</Text>
+            <Text style={styles.queueTitle}>{t('queueWaiting')}</Text>
+            <Text style={styles.queueDesc}>{t('queueWaitingDesc')}</Text>
 
             <View style={styles.positionBox}>
               <Text style={styles.positionLabel}>{t('queuePosition')}</Text>
-              <Text style={styles.positionNumber}>{formatNumber(position)}<Text style={styles.positionUnit}>번</Text></Text>
+              <Text style={styles.positionNumber}>{formatNumber(position)}<Text style={styles.positionUnit}>{t('queuePositionUnit')}</Text></Text>
             </View>
 
             <Text style={styles.waitTime}>
@@ -135,7 +135,8 @@ const styles = StyleSheet.create({
     fontFamily: 'NotoSansKR_400Regular',
   },
   progressBar: {
-    width: 320,
+    width: '100%',
+    maxWidth: 320,
     height: 8,
     backgroundColor: THEME.border,
     borderRadius: 4,

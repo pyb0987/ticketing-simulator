@@ -1,25 +1,28 @@
-import { Pressable, Text, StyleSheet, View } from 'react-native';
+import { Pressable, Text, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { THEME, LAYOUT } from '../state/constants';
+import { t } from '../utils/i18n';
 
 const STEP_ICONS = {
   EventDetail: '>>',
   Captcha: 'Aa',
-  AreaSelection: '#',
-  SeatSelection: 'O',
+  SeatDrill: 'O',
 };
 
-const STEP_DESCS = {
-  EventDetail: '카운트다운 후 빠르게 클릭',
-  Captcha: '보안문자 빠르게 입력',
-  AreaSelection: '빈 구역 빨리 찾기',
-  SeatSelection: '빈 좌석 빨리 찾아 클릭',
+const STEP_DESC_KEYS = {
+  EventDetail: 'stepDescEventDetail',
+  Captcha: 'stepDescCaptcha',
+  SeatDrill: 'stepDescSeatDrill',
 };
 
 export default function StepCard({ label, route, onPress }) {
+  const { width } = useWindowDimensions();
+  const isMobile = width < 768;
+
   return (
     <Pressable
       style={({ pressed, hovered }) => [
         styles.card,
+        isMobile && styles.cardMobile,
         hovered && styles.hovered,
         pressed && styles.pressed,
       ]}
@@ -30,7 +33,7 @@ export default function StepCard({ label, route, onPress }) {
       </View>
       <View style={styles.textArea}>
         <Text style={styles.label}>{label}</Text>
-        <Text style={styles.desc}>{STEP_DESCS[route] || ''}</Text>
+        <Text style={styles.desc}>{STEP_DESC_KEYS[route] ? t(STEP_DESC_KEYS[route]) : ''}</Text>
       </View>
     </Pressable>
   );
@@ -48,6 +51,9 @@ const styles = StyleSheet.create({
     gap: 14,
     width: '48%',
     cursor: 'pointer',
+  },
+  cardMobile: {
+    width: '100%',
   },
   hovered: {
     borderColor: THEME.primary,

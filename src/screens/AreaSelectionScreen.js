@@ -1,22 +1,37 @@
-import { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { useState, useEffect } from 'react';
+import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { useApp } from '../state/AppContext';
-import { selectArea, startStep, startTimer, incrementAreaVisits } from '../state/actions';
+import { selectArea, startStep, startTimer, incrementAreaVisits, initAllSeatMaps } from '../state/actions';
 import { THEME, LAYOUT, ALL_AREAS, DIFFICULTY, SEAT_GRADES, TIMER_TYPES } from '../state/constants';
-import { generateAreaRemaining } from '../utils/seatMapGenerator';
+import { generateAllSeatMaps } from '../utils/seatMapGenerator';
 import { t } from '../utils/i18n';
 import CountdownTimer from '../components/CountdownTimer';
 import AreaMap from '../components/AreaMap';
 import BotCheckSlider from '../components/BotCheckSlider';
+import { useIsMobile } from '../utils/responsive';
 
 export default function AreaSelectionScreen({ navigate }) {
-  const { difficulty, timer, timing, botCheck, dispatch } = useApp();
+  const isMobile = useIsMobile();
+  const { difficulty, timer, timing, botCheck, allSeatMaps, dispatch } = useApp();
   const preset = DIFFICULTY[difficulty];
 
-  const [areasWithRemaining, setAreasWithRemaining] = useState(() =>
-    generateAreaRemaining(ALL_AREAS, preset.seatRatio, preset.soldOutAreaRatio)
-  );
-  const releaseRef = useRef(null);
+  // Init all seat maps on first entry
+  useEffect(() => {
+    if (Object.keys(allSeatMaps).length === 0) {
+      const maps = generateAllSeatMaps(ALL_AREAS);
+      dispatch(initAllSeatMaps(maps));
+    }
+  }, []);
+
+  // Snapshot of remaining counts (does NOT update in real-time)
+  const [areasWithRemaining] = useState(() => {
+    return ALL_AREAS.map((area) => {
+      const map = allSeatMaps[area.id];
+      if (!map) return { ...area, remaining: 0, soldOut: true };
+      const remaining = Object.values(map.seats).filter((s) => s === 'available').length;
+      return { ...area, remaining, soldOut: remaining === 0 };
+    });
+  });
 
   // Start seat selection timer
   useEffect(() => {
@@ -24,35 +39,6 @@ export default function AreaSelectionScreen({ navigate }) {
       dispatch(startTimer(TIMER_TYPES.SEAT_SELECTION, preset.seatTimeLimit));
     }
   }, []);
-
-  // Wave-based seat releases: periodically release small batches of seats
-  // to random areas. Most areas stay empty; occasionally some get seats.
-  useEffect(() => {
-    releaseRef.current = setInterval(() => {
-      setAreasWithRemaining((prev) => {
-        // Pick random areas to receive released seats
-        const shuffled = [...prev].sort(() => Math.random() - 0.5);
-        const areasToRelease = shuffled.slice(0, preset.releaseCount);
-        const releaseIds = new Set(areasToRelease.map((a) => a.id));
-
-        return prev.map((area) => {
-          if (!releaseIds.has(area.id)) return area;
-          const totalSeats = area.rows * area.cols;
-          const newRemaining = Math.min(
-            totalSeats,
-            area.remaining + preset.releaseSeatCount
-          );
-          return {
-            ...area,
-            remaining: newRemaining,
-            soldOut: newRemaining === 0,
-          };
-        });
-      });
-    }, preset.releaseInterval);
-
-    return () => clearInterval(releaseRef.current);
-  }, [difficulty]);
 
   // Timer tick
   useEffect(() => {
@@ -71,7 +57,6 @@ export default function AreaSelectionScreen({ navigate }) {
   }, [timer.remaining]);
 
   const handleSelectArea = (area) => {
-    clearInterval(releaseRef.current);
     dispatch(selectArea(area));
     dispatch(incrementAreaVisits());
     const now = Date.now();
@@ -102,38 +87,38 @@ export default function AreaSelectionScreen({ navigate }) {
       <View style={styles.topBar}>
         <View style={styles.topLeft}>
           <Text style={styles.topTitle}>{t('selectArea')}</Text>
-          <Text style={styles.totalRemaining}>전체 잔여 {totalRemaining}석</Text>
+          <Text style={styles.totalRemaining}>{t('totalRemainingSeats', { n: totalRemaining })}</Text>
         </View>
         <CountdownTimer remaining={timer.remaining} style={styles.timer} />
       </View>
 
-      <View style={styles.body}>
+      <ScrollView style={styles.scrollBody} contentContainerStyle={[styles.body, isMobile && styles.bodyMobile]}>
         {/* Area map (main) */}
-        <View style={styles.mapArea}>
+        <View style={[styles.mapArea, isMobile && styles.mapAreaMobile]}>
           <AreaMap areas={areasWithRemaining} onSelectArea={handleSelectArea} />
         </View>
 
         {/* Right sidebar: legend */}
-        <View style={styles.sidebar}>
-          <Text style={styles.legendTitle}>좌석등급 안내</Text>
+        <View style={[styles.sidebar, isMobile && styles.sidebarMobile]}>
+          <Text style={styles.legendTitle}>{t('seatGradeGuide')}</Text>
           {grades.map(([key, grade]) => (
             <View key={key} style={styles.legendRow}>
               <View style={[styles.legendDot, { backgroundColor: grade.color }]} />
-              <Text style={styles.legendLabel}>{grade.label}</Text>
-              <Text style={styles.legendPrice}>{grade.price.toLocaleString()}원</Text>
+              <Text style={styles.legendLabel}>{t(grade.labelKey)}</Text>
+              <Text style={styles.legendPrice}>{grade.price.toLocaleString()}{t('currency')}</Text>
             </View>
           ))}
           <View style={styles.legendDivider} />
-          <Text style={styles.legendHint}>빈 구역을 클릭하여 좌석을 선택하세요</Text>
-          <Text style={styles.legendHint}>회색 구역은 매진입니다</Text>
+          <Text style={styles.legendHint}>{t('clickEmptyArea')}</Text>
+          <Text style={styles.legendHint}>{t('grayAreaSoldOut')}</Text>
           <Text style={[styles.legendHint, { color: THEME.primary, marginTop: 8 }]}>
-            좌석이 간헐적으로 풀리고 있습니다.
+            {t('seatsReleasingHint')}
           </Text>
           <Text style={[styles.legendHint, { color: THEME.primary }]}>
-            여러 구역을 확인해보세요!
+            {t('checkMultipleAreas')}
           </Text>
         </View>
-      </View>
+      </ScrollView>
     </View>
   );
 }
@@ -171,9 +156,15 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     paddingHorizontal: 12,
   },
+  scrollBody: {
+    flex: 1,
+  },
   body: {
     flex: 1,
     flexDirection: 'row',
+  },
+  bodyMobile: {
+    flexDirection: 'column',
   },
   mapArea: {
     flex: 1,
@@ -181,12 +172,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  mapAreaMobile: {
+    minHeight: 300,
+  },
   sidebar: {
     width: LAYOUT.sidebarWidth,
     backgroundColor: THEME.surface,
     borderLeftWidth: 1,
     borderLeftColor: THEME.borderLight,
     padding: 20,
+  },
+  sidebarMobile: {
+    width: '100%',
+    borderLeftWidth: 0,
+    borderTopWidth: 1,
+    borderTopColor: THEME.borderLight,
   },
   legendTitle: {
     fontSize: 13,

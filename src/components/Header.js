@@ -1,12 +1,13 @@
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { THEME, LAYOUT } from '../state/constants';
+import { t } from '../utils/i18n';
 
 export default function Header({ title, onBack, rightElement }) {
   return (
     <View style={styles.container}>
       {onBack ? (
         <Pressable onPress={onBack} style={styles.backButton} hitSlop={8}>
-          <Text style={styles.backText}>{'<'} 뒤로</Text>
+          <Text style={styles.backText}>{'<'} {t('back')}</Text>
         </Pressable>
       ) : (
         <View style={styles.placeholder} />
